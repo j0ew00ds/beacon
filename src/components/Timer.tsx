@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { Play, Pause, RotateCcw, Flag, X, Plus, Volume2, BellOff } from 'lucide-react';
 import { releaseNightWake, requestNightWake } from '../display/night-wake';
 import { useTranslation } from '../i18n';
@@ -368,7 +369,7 @@ export function Timer({ compact = false, active = true }: TimerProps) {
 
   return (
     <>
-    {(!active || mode !== 'timers') && timers.some((timer) => timer.finished) && (
+    {(!active || mode !== 'timers') && timers.some((timer) => timer.finished) && createPortal(
       <div className="timer-alert" role="alert">
         {timers.filter((timer) => timer.finished).map((timer) => (
           <div className="timer-alert-item" key={timer.id}>
@@ -380,7 +381,8 @@ export function Timer({ compact = false, active = true }: TimerProps) {
             </button>
           </div>
         ))}
-      </div>
+      </div>,
+      document.body,
     )}
     <div hidden={!active} style={active ? { display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', padding: 24 } : undefined}>
     <div className={`timer ${compact ? 'timer--compact' : ''}`}>

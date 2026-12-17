@@ -8,7 +8,7 @@
   top: 16px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 830;
+  z-index: 10000;
   max-width: min(420px, calc(100vw - 32px));
   max-height: 50vh;
   overflow-y: auto;
