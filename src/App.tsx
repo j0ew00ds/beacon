@@ -376,6 +376,7 @@ function BeaconApp({ usingBundledThisLaunch }: { usingBundledThisLaunch: boolean
   const [activeView, setActiveView] = useState<SidebarView>(() =>
     demoInitialView((settings.defaultView as SidebarView) || 'dashboard')
   );
+  const [hasRunningTimers, setHasRunningTimers] = useState(false);
 
   // Kid Display (focus) mode — URL param wins, then device-local storage
   const [focusMemberId, setFocusMemberId] = useState<string | null>(() => getFocusMemberId());
@@ -964,12 +965,13 @@ function BeaconApp({ usingBundledThisLaunch }: { usingBundledThisLaunch: boolean
           position={sidebarPos}
           showSettings={guest.canSee('settings')}
           hiddenTabs={settings.hiddenTabs}
+          hasRunningTimers={hasRunningTimers}
         />
       )}
 
       {/* Main content area */}
       <div className="beacon-main">
-        <Timer active={activeView === 'timer'} />
+        <Timer active={activeView === 'timer'} onRunningChange={setHasRunningTimers} />
         {activeView === 'dashboard' ? (
           <>
             <DashboardView

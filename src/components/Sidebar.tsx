@@ -29,6 +29,7 @@ interface SidebarProps {
   showSettings?: boolean;
   /** Tabs switched off under Settings → Appearance. Settings itself always shows. */
   hiddenTabs?: readonly string[];
+  hasRunningTimers?: boolean;
 }
 
 const ICON_SIZE = 24;
@@ -60,6 +61,7 @@ export function Sidebar({
   position = 'left',
   showSettings = true,
   hiddenTabs = [],
+  hasRunningTimers = false,
 }: SidebarProps) {
   const { t } = useTranslation();
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
@@ -69,6 +71,14 @@ export function Sidebar({
   const mobileTabItems = navItems.filter((item) => mobileSplit.bar.includes(item.id));
   const mobileOverflowItems = navItems.filter((item) => mobileSplit.more.includes(item.id));
   const showMore = mobileOverflowItems.length > 0 || showSettings;
+  const moreHasTimer = hasRunningTimers && mobileOverflowItems.some((item) => item.id === 'timer');
+  const timerLabel = `${t('nav.timer')} — ${t('timer.running')}`;
+  const icon = (item: NavItem) => (
+    <span className="nav-icon-wrap">
+      {item.icon}
+      {item.id === 'timer' && hasRunningTimers && <span className="nav-running-dot" aria-hidden="true" />}
+    </span>
+  );
 
   const handleMobileNav = (view: SidebarView) => {
     onChangeView(view);
@@ -96,10 +106,10 @@ export function Sidebar({
               type="button"
               className={`sidebar-icon ${activeView === item.id ? 'sidebar-icon--active' : ''}`}
               onClick={() => onChangeView(item.id)}
-              title={t(item.labelKey)}
-              aria-label={t(item.labelKey)}
+              title={item.id === 'timer' && hasRunningTimers ? timerLabel : t(item.labelKey)}
+              aria-label={item.id === 'timer' && hasRunningTimers ? timerLabel : t(item.labelKey)}
             >
-              {item.icon}
+              {icon(item)}
             </button>
           ))}
         </div>
@@ -134,9 +144,9 @@ export function Sidebar({
             type="button"
             className={`mobile-tab ${activeView === item.id ? 'mobile-tab--active' : ''}`}
             onClick={() => handleMobileNav(item.id)}
-            aria-label={t(item.labelKey)}
+            aria-label={item.id === 'timer' && hasRunningTimers ? timerLabel : t(item.labelKey)}
           >
-            {item.icon}
+            {icon(item)}
             <span className="mobile-tab-label">{t(item.labelKey)}</span>
           </button>
         ))}
@@ -146,9 +156,12 @@ export function Sidebar({
           type="button"
           className={`mobile-tab ${mobileMoreOpen ? 'mobile-tab--active' : ''}`}
           onClick={() => setMobileMoreOpen((prev) => !prev)}
-          aria-label={t('nav.more')}
+          aria-label={moreHasTimer ? `${t('nav.more')} — ${timerLabel}` : t('nav.more')}
         >
-          <MoreHorizontal size={ICON_SIZE} strokeWidth={STROKE_WIDTH} />
+          <span className="nav-icon-wrap">
+            <MoreHorizontal size={ICON_SIZE} strokeWidth={STROKE_WIDTH} />
+            {moreHasTimer && <span className="nav-running-dot" aria-hidden="true" />}
+          </span>
           <span className="mobile-tab-label">{t('nav.more')}</span>
         </button>
         )}
@@ -178,8 +191,9 @@ export function Sidebar({
                   type="button"
                   className={`mobile-more-item ${activeView === item.id ? 'mobile-more-item--active' : ''}`}
                   onClick={() => handleMobileNav(item.id)}
+                  aria-label={item.id === 'timer' && hasRunningTimers ? timerLabel : undefined}
                 >
-                  {item.icon}
+                  {icon(item)}
                   <span>{t(item.labelKey)}</span>
                 </button>
               ))}

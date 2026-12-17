@@ -29,6 +29,33 @@ describe('Sidebar hidden tabs', () => {
     expect(mobileTabLabels(mobile)).toEqual(['Dashboard', 'Calendar', 'Chores', 'Music', 'More']);
   });
 
+  describe('Sidebar running timer indicator', () => {
+    it('shows the dot on the desktop timer, More button, and overflow item', () => {
+      const { container, rerender } = render(
+        <Sidebar activeView="dashboard" onChangeView={vi.fn()} hasRunningTimers />,
+      );
+      const desktop = container.querySelector('.sidebar--desktop') as HTMLElement;
+      const mobile = container.querySelector('.mobile-tab-bar') as HTMLElement;
+      expect(within(desktop).getByRole('button', { name: 'Timer — Timer running' }).querySelector('.nav-running-dot')).toBeInTheDocument();
+      const more = within(mobile).getByRole('button', { name: 'More — Timer — Timer running' });
+      expect(more.querySelector('.nav-running-dot')).toBeInTheDocument();
+      fireEvent.click(more);
+      expect(within(mobile).getByRole('button', { name: 'Timer — Timer running' }).querySelector('.nav-running-dot')).toBeInTheDocument();
+      rerender(<Sidebar activeView="dashboard" onChangeView={vi.fn()} />);
+      expect(container.querySelector('.nav-running-dot')).not.toBeInTheDocument();
+    });
+
+    it('shows the dot directly on the mobile timer when it has a bar slot', () => {
+      const { container } = render(
+        <Sidebar activeView="dashboard" onChangeView={vi.fn()} hasRunningTimers
+          hiddenTabs={['calendar', 'chores', 'music', 'grocery', 'meals', 'tasks', 'leaderboard', 'photos']} />,
+      );
+      const mobile = container.querySelector('.mobile-tab-bar') as HTMLElement;
+      expect(within(mobile).getByRole('button', { name: 'Timer — Timer running' }).querySelector('.nav-running-dot')).toBeInTheDocument();
+      expect(within(mobile).getByRole('button', { name: 'More' }).querySelector('.nav-running-dot')).not.toBeInTheDocument();
+    });
+  });
+
   it('leaves hidden tabs out of the sidebar and keeps Settings', () => {
     const { desktop } = renderSidebar(['music', 'photos']);
     expect(within(desktop).queryByRole('button', { name: 'Music' })).toBeNull();

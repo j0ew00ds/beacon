@@ -788,6 +788,10 @@ export const en = {
 
   // ---- timer widget (Timer tab) ----
   'timer.modeTimers': 'Timers',
+  'timer.running': 'Timer running',
+  'timer.hours': 'Hours',
+  'timer.minutes': 'Minutes',
+  'timer.seconds': 'Seconds',
   'timer.modeStopwatch': 'Stopwatch',
   'timer.soundChime': 'Chime',
   'timer.soundBeep': 'Beep',

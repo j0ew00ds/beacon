@@ -124,6 +124,7 @@ function playSoundOnce(sound: SoundName): AudioContext | null {
 interface TimerProps {
   compact?: boolean;
   active?: boolean;
+  onRunningChange?: (running: boolean) => void;
 }
 
 interface TimerInstance {
@@ -179,7 +180,7 @@ function formatTime(totalMs: number): string {
 
 let nextTimerId = 1;
 
-export function Timer({ compact = false, active = true }: TimerProps) {
+export function Timer({ compact = false, active = true, onRunningChange }: TimerProps) {
   const { t } = useTranslation();
   const [mode, setMode] = useState<TimerMode>('timers');
   const [sound, setSound] = useState<SoundName>(getStoredSound);
@@ -188,11 +189,23 @@ export function Timer({ compact = false, active = true }: TimerProps) {
   // --- Multi-timer state ---
   const [timers, setTimers] = useState<TimerInstance[]>(stored.timers);
   const [newName, setNewName] = useState('');
-  const [selectedPreset, setSelectedPreset] = useState(300); // 5m default
+  const [selectedPreset, setSelectedPreset] = useState<number | null>(300);
+  const [duration, setDuration] = useState({ hours: '0', minutes: '5', seconds: '0' });
   const nightWakeIds = useRef<Set<string>>(new Set());
   const finishedKey = timers.filter((timer) => timer.finished).map((timer) => timer.id).join('\0');
   const [stopwatch, setStopwatch] = useState<StopwatchState>(stored.stopwatch);
   const [now, setNow] = useState(Date.now);
+  const hasRunningTimers = timers.some((timer) => timer.running && !timer.finished);
+  const durationParts = [duration.hours, duration.minutes, duration.seconds];
+  const totalSeconds = Number(duration.hours || 0) * 3600 +
+    Number(duration.minutes || 0) * 60 + Number(duration.seconds || 0);
+  const totalMs = totalSeconds * 1000;
+  const validDuration = durationParts.every((part) => part === '' || /^\d+$/.test(part)) &&
+    Number.isSafeInteger(totalMs) && totalMs > 0 && totalMs <= Number.MAX_SAFE_INTEGER - Date.now();
+
+  useEffect(() => {
+    onRunningChange?.(hasRunningTimers);
+  }, [hasRunningTimers, onRunningChange]);
 
   useEffect(() => {
     try { localStorage.setItem(TIMERS_STORAGE_KEY, JSON.stringify({ timers, stopwatch })); } catch { /* ignore */ }
@@ -296,6 +309,7 @@ export function Timer({ compact = false, active = true }: TimerProps) {
   }
 
   const addTimer = useCallback(() => {
+    if (!validDuration) return;
     const name = newName.trim() || `Timer ${nextTimerId}`;
     const startedAt = Date.now();
     let id: string;
@@ -303,7 +317,7 @@ export function Timer({ compact = false, active = true }: TimerProps) {
     const t: TimerInstance = {
       id,
       name,
-      totalMs: selectedPreset * 1000,
+      totalMs,
       startedAt,
       pausedElapsed: 0,
       running: true,
@@ -311,7 +325,7 @@ export function Timer({ compact = false, active = true }: TimerProps) {
     };
     setTimers((prev) => [...prev, t]);
     setNewName('');
-  }, [newName, selectedPreset, timers]);
+  }, [newName, totalMs, validDuration, timers]);
 
   const pauseTimer = useCallback((id: string) => {
     setTimers((prev) =>
@@ -441,10 +455,35 @@ export function Timer({ compact = false, active = true }: TimerProps) {
                   key={p.label}
                   type="button"
                   className={`timer-preset ${selectedPreset === p.seconds ? 'timer-preset--active' : ''}`}
-                  onClick={() => setSelectedPreset(p.seconds)}
+                  onClick={() => {
+                    setSelectedPreset(p.seconds);
+                    setDuration({
+                      hours: String(Math.floor(p.seconds / 3600)),
+                      minutes: String(Math.floor((p.seconds % 3600) / 60)),
+                      seconds: String(p.seconds % 60),
+                    });
+                  }}
                 >
                   {p.label}
                 </button>
+              ))}
+            </div>
+            <div className="timer-duration">
+              {(['hours', 'minutes', 'seconds'] as const).map((unit) => (
+                <label key={unit} className="timer-duration-field">
+                  <span>{t(`timer.${unit}`)}</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    value={duration[unit]}
+                    onChange={(event) => {
+                      setDuration((prev) => ({ ...prev, [unit]: event.target.value }));
+                      setSelectedPreset(null);
+                    }}
+                    onKeyDown={(event) => { if (event.key === 'Enter') addTimer(); }}
+                  />
+                </label>
               ))}
             </div>
             <button
@@ -452,6 +491,7 @@ export function Timer({ compact = false, active = true }: TimerProps) {
               className="timer-btn timer-btn--play timer-start-btn"
               onClick={addTimer}
               title={t('timer.startTimer')}
+              disabled={!validDuration}
             >
               <Plus size={compact ? 14 : 16} />
               <span>{t('timer.start')}</span>

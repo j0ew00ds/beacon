@@ -178,6 +178,34 @@
   border-color: var(--accent);
 }
 
+.timer-duration {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
+.timer-duration-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+}
+
+.timer-duration-field input {
+  width: 76px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 8px);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+}
+
+.timer-start-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .timer-start-btn {
   display: inline-flex;
   align-items: center;
