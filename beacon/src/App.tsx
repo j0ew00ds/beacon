@@ -969,6 +969,7 @@ function BeaconApp({ usingBundledThisLaunch }: { usingBundledThisLaunch: boolean
 
       {/* Main content area */}
       <div className="beacon-main">
+        <Timer active={activeView === 'timer'} />
         {activeView === 'dashboard' ? (
           <>
             <DashboardView
@@ -1076,9 +1077,7 @@ function BeaconApp({ usingBundledThisLaunch }: { usingBundledThisLaunch: boolean
         ) : activeView === 'tasks' ? (
           <GroceryView mode="tasks" groceryListIds={settings.groceryListIds} />
         ) : activeView === 'timer' ? (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', padding: 24 }}>
-            <Timer />
-          </div>
+          null
         ) : activeView === 'weather' ? (
           <WeatherView />
         ) : activeView === 'photos' ? (

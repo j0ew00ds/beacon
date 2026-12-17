@@ -693,6 +693,7 @@ export const nl: Record<TranslationKey, string> = {
   'timer.startTimer': 'Timer starten',
   'timer.start': 'Start',
   'timer.dismissAlarm': 'Alarm sluiten',
+  'timer.finished': '{name} is afgelopen',
   'timer.pause': 'Pauzeren',
   'timer.resume': 'Hervatten',
   'timer.remove': 'Verwijderen',

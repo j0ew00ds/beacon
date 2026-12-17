@@ -3,6 +3,30 @@
    ============================================================ */
 
 /* --- Timer --- */
+.timer-alert {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 830;
+  max-width: min(420px, calc(100vw - 32px));
+  max-height: 50vh;
+  overflow-y: auto;
+  padding: 12px 16px;
+  border: 1px solid var(--color-error, #ef4444);
+  border-radius: var(--radius-md, 8px);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-sm);
+}
+
+.timer-alert-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+}
+
 .timer {
   display: flex;
   flex-direction: column;

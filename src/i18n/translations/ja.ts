@@ -693,6 +693,7 @@ export const ja: Record<TranslationKey, string> = {
   'timer.startTimer': 'タイマー開始',
   'timer.start': '開始',
   'timer.dismissAlarm': 'アラームを止める',
+  'timer.finished': '{name}が終了しました',
   'timer.pause': '一時停止',
   'timer.resume': '再開',
   'timer.remove': '削除',

@@ -122,6 +122,7 @@ function playSoundOnce(sound: SoundName): AudioContext | null {
 
 interface TimerProps {
   compact?: boolean;
+  active?: boolean;
 }
 
 interface TimerInstance {
@@ -132,6 +133,35 @@ interface TimerInstance {
   pausedElapsed: number;
   running: boolean;
   finished: boolean;
+}
+
+interface StopwatchState {
+  running: boolean;
+  startedAt: number;
+  elapsed: number;
+  laps: number[];
+}
+
+const TIMERS_STORAGE_KEY = 'beacon-timers';
+const EMPTY_STOPWATCH: StopwatchState = { running: false, startedAt: 0, elapsed: 0, laps: [] };
+
+function getStoredState(): { timers: TimerInstance[]; stopwatch: StopwatchState } {
+  try {
+    const stored = JSON.parse(localStorage.getItem(TIMERS_STORAGE_KEY) || '{}');
+    const timers = Array.isArray(stored.timers) ? stored.timers.filter((timer: TimerInstance) =>
+      timer && typeof timer.id === 'string' && typeof timer.name === 'string' &&
+      Number.isFinite(timer.totalMs) && timer.totalMs > 0 &&
+      Number.isFinite(timer.startedAt) && Number.isFinite(timer.pausedElapsed) &&
+      typeof timer.running === 'boolean' && typeof timer.finished === 'boolean',
+    ) : [];
+    const sw = stored.stopwatch;
+    const stopwatch = sw && typeof sw.running === 'boolean' && Number.isFinite(sw.startedAt) &&
+      Number.isFinite(sw.elapsed) && Array.isArray(sw.laps) && sw.laps.every(Number.isFinite)
+      ? sw : EMPTY_STOPWATCH;
+    return { timers, stopwatch };
+  } catch {
+    return { timers: [], stopwatch: EMPTY_STOPWATCH };
+  }
 }
 
 function formatTime(totalMs: number): string {
@@ -148,20 +178,24 @@ function formatTime(totalMs: number): string {
 
 let nextTimerId = 1;
 
-export function Timer({ compact = false }: TimerProps) {
+export function Timer({ compact = false, active = true }: TimerProps) {
   const { t } = useTranslation();
   const [mode, setMode] = useState<TimerMode>('timers');
   const [sound, setSound] = useState<SoundName>(getStoredSound);
+  const [stored] = useState(getStoredState);
 
   // --- Multi-timer state ---
-  const [timers, setTimers] = useState<TimerInstance[]>([]);
+  const [timers, setTimers] = useState<TimerInstance[]>(stored.timers);
   const [newName, setNewName] = useState('');
   const [selectedPreset, setSelectedPreset] = useState(300); // 5m default
-  const timersRef = useRef<TimerInstance[]>([]);
-  const rafRef = useRef<number>(0);
-  const beeped = useRef<Set<string>>(new Set());
   const nightWakeIds = useRef<Set<string>>(new Set());
   const finishedKey = timers.filter((timer) => timer.finished).map((timer) => timer.id).join('\0');
+  const [stopwatch, setStopwatch] = useState<StopwatchState>(stored.stopwatch);
+  const [now, setNow] = useState(Date.now);
+
+  useEffect(() => {
+    try { localStorage.setItem(TIMERS_STORAGE_KEY, JSON.stringify({ timers, stopwatch })); } catch { /* ignore */ }
+  }, [timers, stopwatch]);
 
   // A finished timer is an alarm: lift night mode until it is dismissed.
   useEffect(() => {
@@ -189,9 +223,6 @@ export function Timer({ compact = false }: TimerProps) {
   // Track looping beep intervals per timer id
   const loopIntervalsRef = useRef<Map<string, ReturnType<typeof setInterval>>>(new Map());
 
-  // Keep ref in sync
-  timersRef.current = timers;
-
   // Persist sound choice
   const changeSound = useCallback((s: SoundName) => {
     setSound(s);
@@ -218,7 +249,16 @@ export function Timer({ compact = false }: TimerProps) {
     }
   }, []);
 
-  // Cleanup all loops on unmount
+  useEffect(() => {
+    const finished = new Set(finishedKey ? finishedKey.split('\0') : []);
+    for (const id of loopIntervalsRef.current.keys()) {
+      if (!finished.has(id)) stopBeepLoop(id);
+    }
+    for (const id of finished) {
+      if (!loopIntervalsRef.current.has(id)) startBeepLoop(id, sound);
+    }
+  }, [finishedKey, sound, startBeepLoop, stopBeepLoop]);
+
   useEffect(() => {
     return () => {
       loopIntervalsRef.current.forEach((interval) => clearInterval(interval));
@@ -226,79 +266,57 @@ export function Timer({ compact = false }: TimerProps) {
     };
   }, []);
 
-  // --- Stopwatch state ---
-  const [swRunning, setSwRunning] = useState(false);
-  const [swElapsed, setSwElapsed] = useState(0);
-  const [laps, setLaps] = useState<number[]>([]);
-  const swStartRef = useRef<number>(0);
-  const swBaseRef = useRef<number>(0);
-  const swRafRef = useRef<number>(0);
-
-  // We need a ref for sound so the tick callback always sees the latest value
-  const soundRef = useRef(sound);
-  soundRef.current = sound;
-
-  // Single RAF loop for all countdown timers
-  const tickTimers = useCallback(() => {
-    const now = performance.now();
-
-    setTimers((prev) => {
-      const next = prev.map((t) => {
-        if (!t.running || t.finished) return t;
-        const currentElapsed = t.pausedElapsed + (now - t.startedAt);
-        if (currentElapsed >= t.totalMs) {
-          if (!beeped.current.has(t.id)) {
-            beeped.current.add(t.id);
-            startBeepLoop(t.id, soundRef.current);
-          }
-          return { ...t, running: false, finished: true, pausedElapsed: t.totalMs };
-        }
-        return t;
-      });
-      return next;
-    });
-
-    rafRef.current = requestAnimationFrame(tickTimers);
-  }, [startBeepLoop]);
-
-  // Start/stop the RAF loop based on whether any timer is running
   useEffect(() => {
-    const hasRunning = timers.some((t) => t.running && !t.finished);
-    if (hasRunning) {
-      rafRef.current = requestAnimationFrame(tickTimers);
-    }
-    return () => cancelAnimationFrame(rafRef.current);
-  }, [timers, tickTimers]);
+    if (!stopwatch.running && !timers.some((timer) => timer.running && !timer.finished)) return;
+    const tick = () => {
+      const current = Date.now();
+      setNow(current);
+      setTimers((prev) => {
+        if (!prev.some((timer) => timer.running && !timer.finished &&
+          timer.pausedElapsed + current - timer.startedAt >= timer.totalMs)) return prev;
+        return prev.map((timer) => timer.running && !timer.finished &&
+          timer.pausedElapsed + current - timer.startedAt >= timer.totalMs
+          ? { ...timer, running: false, finished: true, pausedElapsed: timer.totalMs }
+          : timer);
+      });
+    };
+    tick();
+    const interval = setInterval(tick, 250);
+    return () => clearInterval(interval);
+  }, [timers, stopwatch.running]);
 
   // Compute remaining time for display
   function getRemaining(t: TimerInstance): number {
     if (t.finished) return 0;
     const elapsed = t.running
-      ? t.pausedElapsed + (performance.now() - t.startedAt)
+      ? t.pausedElapsed + (now - t.startedAt)
       : t.pausedElapsed;
     return Math.max(0, t.totalMs - elapsed);
   }
 
   const addTimer = useCallback(() => {
     const name = newName.trim() || `Timer ${nextTimerId}`;
+    const startedAt = Date.now();
+    let id: string;
+    do { id = `t-${nextTimerId++}-${startedAt}`; } while (timers.some((timer) => timer.id === id));
     const t: TimerInstance = {
-      id: `t-${nextTimerId++}-${Date.now()}`,
+      id,
       name,
       totalMs: selectedPreset * 1000,
-      startedAt: performance.now(),
+      startedAt,
       pausedElapsed: 0,
       running: true,
       finished: false,
     };
     setTimers((prev) => [...prev, t]);
     setNewName('');
-  }, [newName, selectedPreset]);
+  }, [newName, selectedPreset, timers]);
 
   const pauseTimer = useCallback((id: string) => {
     setTimers((prev) =>
       prev.map((t) => {
         if (t.id !== id || !t.running) return t;
-        const elapsed = t.pausedElapsed + (performance.now() - t.startedAt);
+        const elapsed = t.pausedElapsed + (Date.now() - t.startedAt);
         return { ...t, running: false, pausedElapsed: elapsed };
       }),
     );
@@ -308,14 +326,13 @@ export function Timer({ compact = false }: TimerProps) {
     setTimers((prev) =>
       prev.map((t) => {
         if (t.id !== id || t.running || t.finished) return t;
-        return { ...t, running: true, startedAt: performance.now() };
+        return { ...t, running: true, startedAt: Date.now() };
       }),
     );
   }, []);
 
   const dismissTimer = useCallback((id: string) => {
     stopBeepLoop(id);
-    beeped.current.delete(id);
     setTimers((prev) =>
       prev.map((t) => {
         if (t.id !== id) return t;
@@ -327,42 +344,45 @@ export function Timer({ compact = false }: TimerProps) {
 
   const cancelTimer = useCallback((id: string) => {
     stopBeepLoop(id);
-    beeped.current.delete(id);
     setTimers((prev) => prev.filter((t) => t.id !== id));
   }, [stopBeepLoop]);
 
   // --- Stopwatch logic ---
-  const swTick = useCallback(() => {
-    const now = performance.now();
-    setSwElapsed(swBaseRef.current + (now - swStartRef.current));
-    swRafRef.current = requestAnimationFrame(swTick);
+  const swRunning = stopwatch.running;
+  const swElapsed = stopwatch.elapsed + (swRunning ? now - stopwatch.startedAt : 0);
+  const laps = stopwatch.laps;
+  const swStart = useCallback(() => {
+    const startedAt = Date.now();
+    setNow(startedAt);
+    setStopwatch((prev) => ({ ...prev, running: true, startedAt }));
   }, []);
-
-  useEffect(() => {
-    if (swRunning) {
-      swStartRef.current = performance.now();
-      swRafRef.current = requestAnimationFrame(swTick);
-    }
-    return () => cancelAnimationFrame(swRafRef.current);
-  }, [swRunning, swTick]);
-
-  const swStart = useCallback(() => setSwRunning(true), []);
   const swPause = useCallback(() => {
-    swBaseRef.current = swElapsed;
-    setSwRunning(false);
-  }, [swElapsed]);
-  const swReset = useCallback(() => {
-    cancelAnimationFrame(swRafRef.current);
-    setSwRunning(false);
-    setSwElapsed(0);
-    setLaps([]);
-    swBaseRef.current = 0;
+    setStopwatch((prev) => ({ ...prev, running: false, elapsed: prev.elapsed + Date.now() - prev.startedAt }));
   }, []);
+  const swReset = useCallback(() => setStopwatch(EMPTY_STOPWATCH), []);
   const swLap = useCallback(() => {
-    if (swRunning) setLaps((prev) => [...prev, swElapsed]);
-  }, [swRunning, swElapsed]);
+    setStopwatch((prev) => prev.running
+      ? { ...prev, laps: [...prev.laps, prev.elapsed + Date.now() - prev.startedAt] }
+      : prev);
+  }, []);
 
   return (
+    <>
+    {(!active || mode !== 'timers') && timers.some((timer) => timer.finished) && (
+      <div className="timer-alert" role="alert">
+        {timers.filter((timer) => timer.finished).map((timer) => (
+          <div className="timer-alert-item" key={timer.id}>
+            <span>{t('timer.finished', { name: timer.name })}</span>
+            <button type="button" className="timer-btn timer-btn--dismiss timer-btn--sm"
+              onClick={() => dismissTimer(timer.id)} title={t('timer.dismissAlarm')}
+              aria-label={`${t('timer.dismissAlarm')}: ${timer.name}`}>
+              <BellOff size={14} />
+            </button>
+          </div>
+        ))}
+      </div>
+    )}
+    <div hidden={!active} style={active ? { display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', padding: 24 } : undefined}>
     <div className={`timer ${compact ? 'timer--compact' : ''}`}>
       {/* Mode switcher */}
       <div className="timer-modes">
@@ -562,5 +582,7 @@ export function Timer({ compact = false }: TimerProps) {
         </>
       )}
     </div>
+    </div>
+    </>
   );
 }

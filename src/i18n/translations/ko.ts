@@ -693,6 +693,7 @@ export const ko: Record<TranslationKey, string> = {
   'timer.startTimer': '타이머 시작',
   'timer.start': '시작',
   'timer.dismissAlarm': '알람 끄기',
+  'timer.finished': '{name} 종료',
   'timer.pause': '일시정지',
   'timer.resume': '재개',
   'timer.remove': '제거',

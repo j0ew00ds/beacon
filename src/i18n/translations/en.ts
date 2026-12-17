@@ -799,6 +799,7 @@ export const en = {
   'timer.startTimer': 'Start timer',
   'timer.start': 'Start',
   'timer.dismissAlarm': 'Dismiss alarm',
+  'timer.finished': '{name} has finished',
   'timer.pause': 'Pause',
   'timer.resume': 'Resume',
   'timer.remove': 'Remove',

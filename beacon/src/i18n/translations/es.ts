@@ -693,6 +693,7 @@ export const es: Record<TranslationKey, string> = {
   'timer.startTimer': 'Iniciar temporizador',
   'timer.start': 'Iniciar',
   'timer.dismissAlarm': 'Descartar alarma',
+  'timer.finished': '{name} ha terminado',
   'timer.pause': 'Pausar',
   'timer.resume': 'Reanudar',
   'timer.remove': 'Eliminar',
